@@ -20,6 +20,18 @@ from teamarr.providers.bellmedia.client import BellMediaClient
 logger = logging.getLogger(__name__)
 
 _WIDGET_LOGO_URL = "https://widgets.sports.bellmedia.ca/img/{league}/{team}.webp"
+_COUNTRY_FLAG_URL = (
+    "https://bellmedia-images.stats.bellmedia.ca/resize/images/sports/"
+    "flags/country-flags/{team}.webp?width=128&height=77"
+)
+
+
+def _unresolved_country(competitor: dict) -> bool:
+    """TSN publishes knockout slots before the participating countries are known."""
+    return (
+        str(competitor.get("competitorId") or "").strip() in {"", "-1"}
+        or str(competitor.get("name") or "").strip().casefold() == "tbd"
+    )
 
 
 class BellMediaProvider(SportsProvider):
@@ -115,6 +127,8 @@ class BellMediaProvider(SportsProvider):
         }
 
     def _parse_team(self, competitor: dict, league: str) -> Team | None:
+        if league == "iihf_juniors" and _unresolved_country(competitor):
+            return None
         team_id = competitor.get("competitorId")
         name = competitor.get("name")
         if team_id is None or not name:
@@ -173,16 +187,21 @@ class BellMediaProvider(SportsProvider):
                 broadcasts=broadcasts,
                 season_year=row.get("season"),
                 season_type=season_type,
+                round_name=payload.get("title") if league == "iihf_juniors" else None,
             )
         except (KeyError, TypeError, ValueError) as exc:
             logger.warning("[BELLMEDIA] Failed to parse event: %s", exc)
             return None
 
     def _parse_event_team(self, data: dict, teams: dict[str, Team], league: str) -> Team | None:
+        if league == "iihf_juniors" and _unresolved_country(data):
+            return None
         team_id = data.get("competitorId")
         if team_id is not None and str(team_id) in teams:
             return teams[str(team_id)]
         name = " ".join(part for part in (data.get("location"), data.get("name")) if part).strip()
+        if league == "iihf_juniors" and data.get("location") == data.get("name"):
+            name = data.get("name") or ""
         if not name:
             return None
         return Team(
@@ -203,6 +222,8 @@ class BellMediaProvider(SportsProvider):
         seo_identifier = competitor.get("seoIdentifier")
         if not mapping or not seo_identifier:
             return None
+        if league == "iihf_juniors":
+            return _COUNTRY_FLAG_URL.format(team=seo_identifier)
         return _WIDGET_LOGO_URL.format(league=mapping.provider_league_id, team=seo_identifier)
 
     @staticmethod

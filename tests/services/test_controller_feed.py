@@ -31,6 +31,7 @@ EXPANDED_LEAGUES = [
     ("wnba", "basketball", "espn"),
     ("mens-college-basketball", "basketball", "espn"),
     ("womens-college-basketball", "basketball", "espn"),
+    ("iihf_juniors", "hockey", "bellmedia"),
     ("pwhl", "hockey", "bellmedia"),
     ("chl", "hockey", "bellmedia"),
     ("ohl", "hockey", "bellmedia"),

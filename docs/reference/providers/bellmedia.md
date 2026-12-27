@@ -17,7 +17,7 @@ unauthenticated API for Canadian Football League and selected hockey data.
 | **Base URL** | `https://next-gen.sports.bellmedia.ca/v2` |
 | **Auth** | None |
 | **Priority** | 20 |
-| **Supported leagues** | CFL, CHL, OHL, WHL, QMJHL, AHL, PWHL |
+| **Supported leagues** | CFL, CHL, OHL, WHL, QMJHL, AHL, PWHL, IIHF World Juniors |
 | **Rate limit** | None observed. Responses are cached. |
 
 Requests include `brand=tsn` and `lang=en`. The provider uses the league
@@ -26,7 +26,10 @@ that group locally. Event detail uses the numeric TSN event ID. Hockey `seasonTy
 values are normalized as preseason (0), regular season (1), and postseason (2).
 Competitor responses include `seoIdentifier` but no logo URL, so Teamarr uses the TSN
 widget CDN at `https://widgets.sports.bellmedia.ca/img/{league}/{seoIdentifier}.webp`
-for team artwork across Bell Media-supported leagues.
+for team artwork. World Juniors (`iihf_juniors`) uses TSN country flags instead.
+Games with unresolved participants are omitted until the schedule identifies both
+teams. TSN uses `seasonTypeId` 8 throughout the tournament; these games retain
+their provider round title without a regular-season or postseason classification.
 
 Teamarr can optionally route these JSON requests through Settings → Proxy using
 a SOCKS5 transport. The direct public API remains the default.
