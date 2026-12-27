@@ -11,8 +11,8 @@ verify subscriptions, or claim that a listed broadcast is currently playing.
 GET /api/v1/events/feed
 ```
 
-By default the window is now through the next 24 hours, with NFL, NHL, MLB and
-NBA, CFL, UEFA Champions League and Formula 1 sessions plus the enabled RedZone, golf and special-event sources.
+By default the window is now through the next 24 hours, with all 39 game leagues
+including World Juniors hockey, plus the enabled broadcast and special-event sources.
 
 For a specific UTC window:
 
@@ -31,7 +31,7 @@ GET /api/v1/events/feed?status=scheduled&status=live&status=unknown
 | --- | --- |
 | `start`, `end` | ISO timestamps with an explicit offset; half-open window `[start,end)`. Default: now and start + 24 hours. Maximum span: 7 days. |
 | `as_of` | Optional offset-aware instant for calculating `window_state`; defaults to request time. It does not fetch historical provider state. |
-| `league` | Repeatable canonical league codes, e.g. `league=nfl&league=nhl`. Defaults to the 36 leagues described below, including soccer, basketball, hockey, rugby, AFL and PLL. Applies to ordinary game discovery; other sources have their own competition configuration. Maximum 100. |
+| `league` | Repeatable canonical league codes, e.g. `league=nfl&league=nhl`. Defaults to the leagues described below, including soccer, basketball, hockey, rugby, AFL and PLL. Applies to ordinary game discovery; other sources have their own competition configuration. Maximum 100. |
 | `source` | Repeatable: `games`, `nfl_redzone`, `golf`, `special_events`. All four by default. |
 | `status` | Repeatable: `scheduled`, `live`, `final`, `postponed`, `cancelled`, `unknown`. No filter by default. |
 | `window_state` | Repeatable: `upcoming`, `in_window`, `elapsed`, `unknown`. Separate from provider status. |
@@ -196,7 +196,7 @@ coverage retain their own configured routing rules.
 ## Expanded league discovery
 
 In addition to the 11 defaults shown in the earlier configuration example, the
-following 27 competitions are included in default discovery and Prime Video
+following 28 competitions are included in default discovery and Prime Video
 routing. These reuse existing providers and require no new provider keys or
 database migration. League codes are the database/API identifiers, not aliases
 such as `epl`, `mls`, `ncaam` or `ncaah`.
@@ -218,6 +218,7 @@ such as `epl`, `mls`, `ncaam` or `ncaah`.
 | WNBA | `wnba` | espn |
 | NCAA Men's Basketball | `mens-college-basketball` | espn |
 | NCAA Women's Basketball | `womens-college-basketball` | espn |
+| IIHF World Junior Championship | `iihf_juniors` | bellmedia |
 | PWHL | `pwhl` | bellmedia |
 | CHL | `chl` | bellmedia |
 | OHL | `ohl` | bellmedia |
@@ -252,6 +253,7 @@ and configuration. An explicit empty map continues to disable all game routes.
   "wnba": "prime_video",
   "mens-college-basketball": "prime_video",
   "womens-college-basketball": "prime_video",
+  "iihf_juniors": "prime_video",
   "pwhl": "prime_video",
   "chl": "prime_video",
   "ohl": "prime_video",
@@ -272,10 +274,29 @@ that a fixture is carried by DAZN Canada, TSN or Sportsnet, or that a standalone
 service's digital content is included in its Prime channel. The controller's
 entitlement checks still decide whether an event can be requested.
 
-The matching controller 0.19.0 release makes these leagues selectable in Settings
+The matching controller release makes these leagues selectable in Settings
 and migrates prior default selections. Custom selections remain unchanged.
 CHL and OHL/WHL/QMJHL remain distinct provider competitions, with original event
 identities preserved.
+
+## World Juniors hockey
+
+Rebuild and restart Teamarr first. Startup seeds `iihf_juniors` in new and
+existing databases. For an explicit `controller.league_apps` map, merge
+`"iihf_juniors": "prime_video"` alongside the existing entries. Check the feed:
+
+```http
+GET /api/v1/events/feed?source=games&league=iihf_juniors
+```
+
+Use `start` and `end` to inspect another tournament window. The Bell Media
+calendar supplies dates and season, including games across New Year's Day.
+Only games with a start time and two identified countries appear. A knockout
+slot enters the feed once its participants resolve and the schedule refreshes.
+`event.round_name` carries the provider's title when present; `season_type`
+is unset for TSN tournament type 8. Scores and status follow the normal
+Teamarr caches and can lag live play. The TSN listing alone does not verify
+that the game is available on the account's Prime channel.
 
 ## CFL schedules
 

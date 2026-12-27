@@ -19,7 +19,8 @@ DEFAULT_LEAGUES = [
     "eng.3", "eng.4", "uefa.europa", "uefa.europa.conf", "eng.1", "ita.1",
     "esp.1", "usa.1", "usa.nwsl", "eng.fa", "eng.league_cup", "ger.dfb_pokal", "wnba",
     "mens-college-basketball", "womens-college-basketball",
-    "pwhl", "chl", "ohl", "whl", "qmjhl", "mens-college-hockey", "womens-college-hockey",
+    "iihf_juniors", "pwhl", "chl", "ohl", "whl", "qmjhl",
+    "mens-college-hockey", "womens-college-hockey",
     "urc", "prem", "nrl", "afl", "pll",
 ]
 MAX_FEED_LEAGUES = 100

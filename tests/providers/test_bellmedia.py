@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import httpx
+import pytest
 
 from teamarr.providers.bellmedia.client import BellMediaClient
 from teamarr.providers.bellmedia.provider import BellMediaProvider
@@ -73,13 +74,14 @@ class _Client:
         self.events = list(events)
 
     def supports_league(self, league):
-        return league in {"cfl", "ohl", "pwhl"}
+        return league in {"cfl", "ohl", "pwhl", "iihf_juniors"}
 
     def get_mapping(self, league):
         mappings = {
             "cfl": SimpleNamespace(sport="football", provider_league_id="cfl"),
             "ohl": SimpleNamespace(sport="hockey", provider_league_id="ohl"),
             "pwhl": SimpleNamespace(sport="hockey", provider_league_id="pwhl"),
+            "iihf_juniors": SimpleNamespace(sport="hockey", provider_league_id="iihf_juniors"),
         }
         return mappings.get(league)
 
@@ -190,6 +192,100 @@ def test_missing_seo_identifier_has_no_widget_logo():
 
     assert team is not None
     assert team.logo_url is None
+
+
+def _world_juniors_event():
+    # TSN shape and IDs from Pharaoh-Labs/teamarr #1380.
+    return _event(
+        event_id=3038869,
+        event_date="2026-12-26",
+        seasonTypeId=8,
+        event={
+            "status": "Pre-Game",
+            "dateGMT": "2026-12-26T23:00:00",
+            "venue": "Rogers Place",
+            "title": "Preliminary Round",
+            "broadcast": "TSN",
+            "top": {
+                "competitorId": 28298,
+                "location": "Switzerland",
+                "name": "Switzerland",
+                "shortName": "SUI",
+                "seoIdentifier": "switzerland",
+            },
+            "bottom": {
+                "competitorId": 28296,
+                "location": "Canada",
+                "name": "Canada",
+                "shortName": "CAN",
+                "seoIdentifier": "canada",
+            },
+        },
+    )
+
+
+@pytest.mark.parametrize("with_roster", [True, False])
+def test_world_juniors_event_and_directory_use_country_identities(monkeypatch, with_roster):
+    row = _world_juniors_event()
+    provider = _provider([row])
+    if with_roster:
+        roster = [row["event"]["top"], row["event"]["bottom"], {"competitorId": -1, "name": "TBD"}]
+        monkeypatch.setattr(provider._client, "get_competitors", lambda league: roster)
+        teams = provider.get_league_teams("iihf_juniors")
+        assert [team.id for team in teams] == ["28298", "28296"]
+
+    [event] = provider.get_events("iihf_juniors", date(2026, 12, 26))
+    assert event.id == "3038869"
+    assert event.name == "Switzerland at Canada"
+    assert event.short_name == "SUI at CAN"
+    assert event.start_time == datetime(2026, 12, 26, 23, tzinfo=UTC)
+    assert event.status.state == "scheduled"
+    assert event.broadcasts == ["TSN"]
+    assert event.round_name == "Preliminary Round"
+    assert event.season_type is None
+    assert event.home_team.logo_url == (
+        "https://bellmedia-images.stats.bellmedia.ca/resize/images/sports/"
+        "flags/country-flags/canada.webp?width=128&height=77"
+    )
+
+    row["event"]["top"]["score"] = 0
+    row["event"]["bottom"]["score"] = 2
+    for status, expected in [("In-Progress", "live"), ("Final", "final")]:
+        row["event"]["status"] = status
+        updated = provider.get_event(event.id, event.league)
+        assert updated.id == event.id
+        assert updated.status.state == expected
+        assert (updated.away_score, updated.home_score) == (0, 2)
+
+
+@pytest.mark.parametrize("side", ["top", "bottom"])
+@pytest.mark.parametrize(
+    "placeholder",
+    [
+        {"competitorId": -1, "name": "Group Winner"},
+        {"competitorId": None, "name": "TBD"},
+        {"competitorId": 123, "name": " tbd "},
+        {},
+    ],
+)
+def test_world_juniors_excludes_unresolved_teams(side, placeholder):
+    row = _world_juniors_event()
+    row["event"][side] = placeholder
+    assert _provider([row]).get_event("3038869", "iihf_juniors") is None
+
+
+def test_world_juniors_league_seed_is_applied_to_existing_database(db_path):
+    from teamarr.database.connection import get_db, init_db
+
+    with get_db(db_path) as conn:
+        conn.execute("DELETE FROM leagues WHERE league_code = 'iihf_juniors'")
+    init_db(db_path)
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT provider, provider_league_id, sport FROM leagues WHERE league_code = ?",
+            ("iihf_juniors",),
+        ).fetchone()
+    assert tuple(row) == ("bellmedia", "iihf_juniors", "hockey")
 
 
 def test_event_parsing_uses_top_as_away_and_bottom_as_home():
